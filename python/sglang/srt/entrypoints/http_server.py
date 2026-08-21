@@ -352,12 +352,37 @@ app = FastAPI(
     lifespan=lifespan,
     openapi_url=None if get_bool_env_var("DISABLE_OPENAPI_DOC") else "/openapi.json",
 )
+
+
+def _get_cors_config() -> Dict[str, Any]:
+    """Build the CORS config from `SGLANG_CORS_ALLOWED_ORIGINS` (comma separated).
+
+    Credentials are only allowed when the origins are explicitly enumerated:
+    combining wildcard origins with credentials lets any website read
+    credentialed responses from this server.
+    """
+    raw_origins = os.environ.get("SGLANG_CORS_ALLOWED_ORIGINS", "*")
+    origins = [origin.strip() for origin in raw_origins.split(",") if origin.strip()]
+
+    if not origins or "*" in origins:
+        return dict(
+            allow_origins=["*"],
+            allow_credentials=False,
+            allow_methods=["*"],
+            allow_headers=["*"],
+        )
+
+    return dict(
+        allow_origins=origins,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    **_get_cors_config(),
 )
 
 # Include routers
@@ -1169,6 +1194,7 @@ async def load_lora_adapter(obj: LoadLoRAAdapterReqInput, request: Request):
 
 
 @app.api_route("/load_lora_adapter_from_tensors", methods=["POST"])
+@auth_level(AuthLevel.ADMIN_OPTIONAL)
 async def load_lora_adapter_from_tensors(
     obj: LoadLoRAAdapterFromTensorsReqInput, request: Request
 ):

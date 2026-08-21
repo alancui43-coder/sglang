@@ -314,6 +314,22 @@ class TestHttpServerAdminAuth(unittest.TestCase):
                     msg=f"expected allowed for {path=} with {keys=}",
                 )
 
+    def test_paths_sharing_public_prefix_are_not_public(self):
+        # Public paths are matched exactly, so endpoints that merely share the prefix
+        # (e.g. a future /health_dump) still require a key.
+        for path in ["/healthz_secret", "/health_generate_extra", "/metrics_dump"]:
+            self.assertFalse(
+                self._decide(
+                    method="GET",
+                    path=path,
+                    authorization_header=None,
+                    api_key="user",
+                    admin_api_key=None,
+                    auth_level=AuthLevel.NORMAL,
+                ).allowed,
+                msg=f"expected rejected for {path=}",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
