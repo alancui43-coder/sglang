@@ -10,6 +10,14 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Any, Optional
 
+# Endpoints that never require a key (k8s probes and Prometheus scraping).
+PUBLIC_PATHS = frozenset({"/health", "/health_generate", "/metrics"})
+
+
+def _is_public_path(path: str) -> bool:
+    # `/metrics` is a Starlette Mount, so it also serves sub-paths.
+    return path in PUBLIC_PATHS or path.startswith("/metrics/")
+
 
 @dataclass(frozen=True)
 class AuthDecision:
@@ -92,12 +100,13 @@ def decide_request_auth(
     NOTE :
     - Health/metrics endpoints are always allowed (even when api_key/admin_api_key is set),
       to support k8s/liveness/readiness and Prometheus scraping without embedding secrets.
-    - We match them by prefix to cover common variants like /health_generate.
+    - They are matched exactly (the Prometheus mount also accepts sub-paths), so that
+      unrelated endpoints sharing the same prefix are not silently made public.
     """
     if method == "OPTIONS":
         return AuthDecision(allowed=True)
 
-    if path.startswith("/health") or path.startswith("/metrics"):
+    if _is_public_path(path):
         return AuthDecision(allowed=True)
 
     def _check_bearer_token(

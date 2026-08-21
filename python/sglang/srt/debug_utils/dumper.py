@@ -194,6 +194,8 @@ def _obj_to_dict(obj):
 
 def _start_maybe_http_server(dumper):
     http_port = int(os.environ.get("SGLANG_DUMPER_SERVER_PORT", "40000"))
+    # This control server is unauthenticated, so it is loopback-only by default.
+    http_host = os.environ.get("SGLANG_DUMPER_SERVER_HOST", "127.0.0.1")
     zmq_base_port = int(os.environ.get("SGLANG_DUMPER_ZMQ_BASE_PORT", "16800"))
     if http_port <= 0:
         return
@@ -203,10 +205,10 @@ def _start_maybe_http_server(dumper):
 
     if _get_rank() == 0:
         handler_class = _make_dumper_http_handler(rpc_handles=rpc_handles)
-        server = HTTPServer(("0.0.0.0", http_port), handler_class)
+        server = HTTPServer((http_host, http_port), handler_class)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
-        print(f"[Dumper] HTTP server started on port {http_port}")
+        print(f"[Dumper] HTTP server started on {http_host}:{http_port}")
 
 
 def _make_dumper_http_handler(rpc_handles):
@@ -236,6 +238,9 @@ def _make_dumper_http_handler(rpc_handles):
 
 
 class _DumperRpcHandler:
+    # Only these methods may be invoked through the RPC socket.
+    ALLOWED_METHODS = frozenset({"set_enable"})
+
     def __init__(self, dumper):
         self._dumper = dumper
 
@@ -263,7 +268,10 @@ def _create_zmq_rpc_handles(handler, base_port: int) -> Optional[List["_ZmqRpcHa
         while True:
             try:
                 req = sock.recv_pyobj()
-                result = getattr(handler, req["method"])(*req["args"], **req["kwargs"])
+                method = req["method"]
+                if method not in handler.ALLOWED_METHODS:
+                    raise ValueError(f"Method not allowed: {method}")
+                result = getattr(handler, method)(*req["args"], **req["kwargs"])
                 resp = {"result": result, "error": None}
             except Exception as e:
                 print(f"[Dumper.ZmqRpc] error inside handler: {e}")
