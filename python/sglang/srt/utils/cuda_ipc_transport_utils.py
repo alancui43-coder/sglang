@@ -128,9 +128,9 @@ class MmItemMemoryPool:
             try:
                 new_sync_buffer = ShmSyncBuffer()
                 return new_sync_buffer
-            except:
-                logger.info("allocate shm buffer failed")
-                raise RuntimeError
+            except Exception as e:
+                logger.error("Failed to allocate shm sync buffer: %s", e)
+                raise RuntimeError("Failed to allocate shm sync buffer") from e
         else:
             return self.sync_flag_list.pop()
 

@@ -511,7 +511,7 @@ class MMReceiverHTTP(MMReceiverBase):
                     try:
                         err_data = await response.json()
                         msg = err_data.get("message", "Unknown encoder error")
-                    except:
+                    except (aiohttp.ClientError, ValueError):
                         msg = await response.text()
 
                     logger.error(f"Encoder returned error {response.status}: {msg}")

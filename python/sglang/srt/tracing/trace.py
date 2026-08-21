@@ -196,8 +196,12 @@ def __get_host_id() -> str:
         try:
             with open("/etc/machine-id", "r") as f:
                 return f.read().strip()
-        except:
-            pass
+        except OSError as e:
+            logger.warning(
+                "Failed to read /etc/machine-id (%s), falling back to the MAC address "
+                "for the tracing host id.",
+                e,
+            )
 
     mac = uuid.getnode()
     if mac != 0:

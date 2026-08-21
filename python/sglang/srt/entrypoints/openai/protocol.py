@@ -40,7 +40,7 @@ from typing_extensions import Literal
 
 try:
     from xgrammar import StructuralTag
-except:
+except ImportError:
     StructuralTag = Any
 
 from sglang.utils import convert_json_schema_to_str

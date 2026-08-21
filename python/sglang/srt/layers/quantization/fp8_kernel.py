@@ -25,8 +25,11 @@ import triton.language as tl
 
 try:
     from triton.tools.tensor_descriptor import TensorDescriptor
-except:
-    pass
+
+    _tensor_descriptor_import_error = None
+except ImportError as e:
+    TensorDescriptor = None
+    _tensor_descriptor_import_error = e
 
 from sglang.srt.layers import deep_gemm_wrapper
 from sglang.srt.utils import (
@@ -1264,6 +1267,13 @@ def mxfp8_block_scaled_matmul_triton(
     num_stages: int = 4,
 ) -> torch.Tensor:
     """Block-scaled matmul for MXFP8 using Triton dot_scaled."""
+    if TensorDescriptor is None:
+        raise ImportError(
+            "triton.tools.tensor_descriptor.TensorDescriptor is required for the "
+            "MXFP8 block-scaled Triton matmul but is not available in the installed "
+            "triton version."
+        ) from _tensor_descriptor_import_error
+
     M, K = a.shape
     N, K_b = b.shape
     assert K == K_b
