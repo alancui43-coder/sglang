@@ -544,7 +544,9 @@ class BaseMultimodalProcessor(ABC):
             except StopIteration:
                 pass
             except Exception:
-                pass
+                logger.exception(
+                    f"Failed to check for extra {modality.name.lower()} data items."
+                )
 
         return futures, task_info
 

@@ -32,8 +32,11 @@ import torch
 
 try:
     from triton_kernels.routing import GatherIndx, RoutingData, ScatterIndx, routing
-except ImportError:
-    pass
+
+    _triton_kernels_import_error = None
+except ImportError as e:
+    GatherIndx = RoutingData = ScatterIndx = routing = None
+    _triton_kernels_import_error = e
 
 from sglang.srt.distributed import get_tp_group
 from sglang.srt.distributed.device_communicators.pynccl_allocator import (
@@ -72,6 +75,12 @@ _is_cpu_amx_available = cpu_has_amx_support()
 _is_npu = is_npu()
 _use_aiter = get_bool_env_var("SGLANG_USE_AITER") and _is_hip
 
+# Optional kernels: kept as None when unavailable so that the failure surfaces as an
+# explicit error (or a documented fallback) instead of a NameError.
+kimi_k2_moe_fused_gate = None
+topk_sigmoid = None
+_topk_sigmoid_import_error = None
+
 if _is_cuda:
     from sgl_kernel import moe_fused_gate
 
@@ -83,15 +92,19 @@ if _is_cuda:
     try:
         from sgl_kernel import kimi_k2_moe_fused_gate
     except ImportError as e:
-        pass
+        logger.warning(
+            "kimi_k2_moe_fused_gate is not available in the installed sgl_kernel (%s). "
+            "Falling back to the generic biased grouped topk implementation.",
+            e,
+        )
 
 if _is_cuda or _is_hip:
     from sgl_kernel import topk_softmax
 
     try:
         from sgl_kernel import topk_sigmoid
-    except ImportError:
-        pass
+    except ImportError as e:
+        _topk_sigmoid_import_error = e
 if _use_aiter:
     try:
         from aiter import biased_grouped_topk as aiter_biased_grouped_topk
@@ -287,6 +300,11 @@ class TopK(MultiPlatformOp):
             output_format = TopKOutputFormat.STANDARD
 
         if output_format == TopKOutputFormat.TRITON_KERNEL:
+            if routing is None:
+                raise ImportError(
+                    "The triton_kernels package is required by the triton_kernel MoE "
+                    "runner backend but could not be imported."
+                ) from _triton_kernels_import_error
             # renormalize=True is equivalent to sm_first=False
             routing_data, gather_idx, scatter_idx = routing(
                 router_logits,
@@ -471,6 +489,11 @@ def fused_topk(
             renormalize,
         )
     elif scoring_func == "sigmoid":
+        if topk_sigmoid is None:
+            raise ImportError(
+                "topk_sigmoid is not available in the installed sgl_kernel, which is "
+                'required by scoring_func="sigmoid".'
+            ) from _topk_sigmoid_import_error
         topk_sigmoid(
             topk_weights,
             topk_ids,
@@ -842,7 +865,12 @@ def biased_grouped_topk_gpu(
     else:
         # Use optimized path for Kimi K2 (384 experts with num_expert_group=1)
         num_experts = gating_output.shape[1]
-        if _is_cuda and num_experts == 384 and num_expert_group == 1:
+        if (
+            _is_cuda
+            and kimi_k2_moe_fused_gate is not None
+            and num_experts == 384
+            and num_expert_group == 1
+        ):
             return kimi_k2_moe_fused_gate(
                 gating_output.to(dtype=torch.float32),
                 correction_bias,

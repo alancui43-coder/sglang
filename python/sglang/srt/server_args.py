@@ -2649,8 +2649,13 @@ class ServerArgs:
                         "MistralLarge3ForCausalLM",
                         "PixtralForConditionalGeneration",
                     ]
-                except Exception:
-                    pass
+                except Exception as e:
+                    logger.warning(
+                        "Failed to inspect the model architecture for deterministic "
+                        "inference (%s); assuming a non-DeepSeek model when selecting "
+                        "the attention backend.",
+                        e,
+                    )
 
             # Check attention backend
             if self.attention_backend is None:

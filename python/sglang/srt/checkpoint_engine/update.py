@@ -196,6 +196,15 @@ def join(
         ps.update(checkpoint_name, req_func, ranks=list(range(inference_parallel_size)))
 
 
+def _parse_inference_parallel_size(value: str) -> int:
+    try:
+        return int(value)
+    except ValueError as e:
+        raise ValueError(
+            f"--inference-parallel-size must be an integer, got {value!r}"
+        ) from e
+
+
 def run_with_torchrun():
     """Run the update script with torchrun automatically."""
     # Parse inference_parallel_size from command line arguments to determine nproc-per-node
@@ -205,16 +214,12 @@ def run_with_torchrun():
     # Look for --inference-parallel-size in arguments
     for i, arg in enumerate(args):
         if arg == "--inference-parallel-size" and i + 1 < len(args):
-            try:
-                inference_parallel_size = int(args[i + 1])
-            except ValueError:
-                pass
+            inference_parallel_size = _parse_inference_parallel_size(args[i + 1])
             break
         elif arg.startswith("--inference-parallel-size="):
-            try:
-                inference_parallel_size = int(arg.split("=", 1)[1])
-            except ValueError:
-                pass
+            inference_parallel_size = _parse_inference_parallel_size(
+                arg.split("=", 1)[1]
+            )
             break
 
     # Build torchrun command

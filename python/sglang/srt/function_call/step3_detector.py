@@ -33,10 +33,10 @@ def parse_arguments(value: str) -> tuple[Any, bool]:
     try:
         try:
             parsed_value = json.loads(value)
-        except:
+        except json.JSONDecodeError:
             parsed_value = ast.literal_eval(value)
         return parsed_value, True
-    except:
+    except (ValueError, SyntaxError, MemoryError, RecursionError):
         return value, False
 
 

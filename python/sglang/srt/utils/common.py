@@ -272,14 +272,14 @@ try:
     is_intel_amx_backend_available = hasattr(
         torch.ops.sgl_kernel, "convert_weight_packed"
     )
-except:
+except ImportError:
     is_intel_amx_backend_available = False
 
 try:
     # move torch._C._cpu._is_amx_tile_supported() from cpu_has_amx_support
     # to support torch compile
     is_amx_tile_supported = torch._C._cpu._is_amx_tile_supported()
-except:
+except (AttributeError, RuntimeError):
     is_amx_tile_supported = False
 
 
@@ -3015,7 +3015,8 @@ def log_info_on_rank0(logger, msg):
     try:
         if torch.distributed.is_initialized() and get_tensor_model_parallel_rank() == 0:
             logger.info(msg)
-    except:
+    except (AssertionError, RuntimeError, ValueError):
+        # The TP group may not be initialized yet; log unconditionally in that case.
         logger.info(msg)
 
 

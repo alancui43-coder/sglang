@@ -32,7 +32,8 @@ try:
     from triton.tools.tensor_descriptor import TensorDescriptor
 
     _support_tensor_descriptor = True
-except:
+except ImportError:
+    TensorDescriptor = None
     _support_tensor_descriptor = False
 
 _is_hip = is_hip()

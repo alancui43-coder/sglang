@@ -344,8 +344,13 @@ class ModelRunner(ModelRunnerKVCacheMixin):
                 self.eagle_aux_hidden_state_layer_ids = eagle_config[
                     "eagle_aux_hidden_state_layer_ids"
                 ]
-            except:
+            except (AttributeError, KeyError, TypeError) as e:
                 # if there is no aux layer, set to None
+                logger.info(
+                    "No eagle aux hidden state layer ids found in the draft model "
+                    "config (%s); disabling aux hidden state capture.",
+                    e,
+                )
                 self.eagle_aux_hidden_state_layer_ids = None
 
         # Apply the rank zero filter to logger
@@ -726,8 +731,13 @@ class ModelRunner(ModelRunnerKVCacheMixin):
                         from mooncake import ep as mooncake_ep
 
                         mooncake_ep.set_device_filter(mooncake_ib_device)
-                    except:
-                        pass  # A warning will be raised in `init_distributed_environment`
+                    except Exception as e:
+                        # A warning will also be raised in `init_distributed_environment`
+                        logger.warning(
+                            "Failed to set the mooncake IB device filter %s: %s",
+                            mooncake_ib_device,
+                            e,
+                        )
             else:
                 backend = "nccl"
         elif self.device == "xpu":
